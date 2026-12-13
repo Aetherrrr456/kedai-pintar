@@ -225,7 +225,8 @@ const setSess=o=>{if(o)jset(SK_,o);else{try{localStorage.removeItem(SK_)}catch(e
 const isOwner=()=>{const s=sess();return !!s&&s.role==='owner'};
 const L_=x=>Array.isArray(x)?x:Object.values(x||{});
 const rnd=n=>{const A='abcdefghijkmnpqrstuvwxyz23456789';let s='';try{const a=new Uint32Array(n);crypto.getRandomValues(a);a.forEach(v=>s+=A[v%A.length])}catch(e){for(let i=0;i<n;i++)s+=A[Math.floor(Math.random()*A.length)]}return s};
-const navItems=()=>{if(!fbOK())return NAV;const s=sess();if(!s)return NAV;const a=['akun','👤','Akun'],p=['pantau','👁️','Pantau'];return s.mode==='pantau'?[p,a]:(s.role==='owner'?[...NAV,p,a]:[...NAV,a])};
+const devMode=()=>{const s=sess();return s?(s.role==='owner'?'pantau':'kasir'):''};
+const navItems=()=>{if(!fbOK())return NAV;const s=sess();if(!s)return NAV;const a=['akun','👤','Akun'],p=['pantau','👁️','Pantau'];return devMode()==='pantau'?[p,a]:[...NAV,a]};
 const CS={err:'',ok:0,busy:false};
 const OW={d:null,err:'',ts:0,busy:false,rk:''};
 const ERR={EMAIL_EXISTS:'Email sudah terdaftar. Silakan masuk.',INVALID_LOGIN_CREDENTIALS:'Email atau password salah.',EMAIL_NOT_FOUND:'Email belum terdaftar.',INVALID_PASSWORD:'Password salah.',WEAK_PASSWORD:'Password minimal 6 karakter.',INVALID_EMAIL:'Format email tidak valid.',TOO_MANY_ATTEMPTS_TRY_LATER:'Terlalu banyak percobaan. Coba lagi nanti.',OPERATION_NOT_ALLOWED:'Login email/password belum diaktifkan di Firebase.',MISSING_PASSWORD:'Isi password.',USER_DISABLED:'Akun dinonaktifkan.',API_KEY_INVALID:'API key Firebase tidak valid (cek firebase-config.js).'};
@@ -250,7 +251,7 @@ e.innerHTML=`<div class="aw"><div class="al">${logoImg()}</div><h1>Kedai Pintar<
 ${up?`<label>Nama usaha</label><input value="${esc(AU.n)}" oninput="AU.n=this.value" maxlength="40" autocomplete="organization">`:''}
 <label style="margin-top:8px">Email</label><input type="email" value="${esc(AU.e)}" oninput="AU.e=this.value" autocomplete="email" inputmode="email">
 <label style="margin-top:8px">Password (min. 6 karakter)</label><input type="password" value="${esc(AU.p)}" oninput="AU.p=this.value" autocomplete="${up?'new-password':'current-password'}" onkeydown="if(event.key==='Enter')authGo()">
-<label style="margin-top:8px">Perangkat ini dipakai untuk</label><select onchange="AU.m=this.value"><option value="kasir" ${AU.m==='kasir'?'selected':''}>Kasir (mengirim penjualan)</option><option value="pantau" ${AU.m==='pantau'?'selected':''}>Hanya memantau (pemilik)</option></select>
+${up?'<p style="font-size:13px;color:#6a8077;margin:12px 0 0">Akun pemilik dipakai untuk memantau penjualan. Buat akun kasir di menu Akun untuk perangkat kasir.</p>':''}
 ${AU.err?`<p style="color:var(--rd);margin:10px 0 0;font-weight:600">${esc(AU.err)}</p>`:''}
 <button class="btn" style="width:100%;margin-top:14px" ${AU.busy?'disabled':''} onclick="authGo()">${AU.busy?'Memproses…':up?'Daftar':'Masuk'}</button>
 ${up?'':'<p style="text-align:center;margin:12px 0 0"><a href="#" onclick="authReset();return false" style="color:var(--g7)">Lupa password?</a></p>'}</div></div>`}
@@ -263,33 +264,32 @@ if(up&&!AU.n.trim()){AU.err='Isi nama usaha.';return authUI()}
 AU.busy=true;authUI();let ok=false;
 try{let s;
 if(up){const j=await idt('signUp',{email,password:pw,returnSecureToken:true});const sh=rnd(20);
-s={uid:j.localId,email,id:j.idToken,refresh:j.refreshToken,exp:Date.now()+(+j.expiresIn||3600)*1000,shop:sh,role:'owner',mode:AU.m};setSess(s);
+s={uid:j.localId,email,id:j.idToken,refresh:j.refreshToken,exp:Date.now()+(+j.expiresIn||3600)*1000,shop:sh,role:'owner',mode:'pantau'};setSess(s);
 await rput('shops/'+sh+'/members/'+s.uid,'owner');await rput('shops/'+sh+'/accounts/'+s.uid,{email,role:'owner'});await rput('users/'+s.uid,{shop:sh});
 const nm=AU.n.trim();db.shop=Object.assign(shop(),{name:nm});try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}await rput('shops/'+sh+'/profile',{name:nm,address:shop().address,phone:shop().phone})}
 else{const j=await idt('signInWithPassword',{email,password:pw,returnSecureToken:true});
 s={uid:j.localId,email,id:j.idToken,refresh:j.refreshToken,exp:Date.now()+(+j.expiresIn||3600)*1000};setSess(s);
 const u=await rdb('users/'+s.uid);if(!u||!u.shop)throw new Error('Akun ini belum terhubung ke toko. Minta pemilik menambahkan akun Anda.');
 const role=await rdb('shops/'+u.shop+'/members/'+s.uid);if(!role)throw new Error('Akses ke toko ini belum diberikan atau sudah dicabut.');
-s.shop=u.shop;s.role=role;s.mode=role==='owner'?AU.m:'kasir';setSess(s);
+s.shop=u.shop;s.role=role;s.mode=role==='owner'?'pantau':'kasir';setSess(s);
 const pf=await rdb('shops/'+u.shop+'/profile');if(pf&&pf.name&&(!db.shop||!db.shop.name)){db.shop=Object.assign(shop(),{name:pf.name,address:pf.address||'',phone:pf.phone||''});save()}}
 const ls=localStorage.getItem(LS_);if(ls&&ls!==s.shop&&db.products.length&&confirm('Perangkat ini berisi data toko lain. Hapus data lokal agar tidak tercampur?')){db={shop:db.shop,products:[],sales:[],purchases:[],adj:[]};try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}}
 try{localStorage.setItem(LS_,s.shop)}catch(e){}
-jset(CH_,{});jset(CQ_,{});AU.p='';ok=true;S.v=s.mode==='pantau'?'pantau':'pos'}
+jset(CH_,{});jset(CQ_,{});AU.p='';ok=true;S.v=s.role==='owner'?'pantau':'pos'}
 catch(e){AU.err=String(e.message||e);setSess(null)}
 AU.busy=false;authUI();if(ok){render();cloudDiff()}}
-function authGate(){const s=sess();if(fbOK()&&s){if(s.mode==='pantau'&&S.v!=='akun')S.v='pantau';if(S.v==='pantau'&&s.role!=='owner')S.v='pos'}else if(S.v==='pantau'||S.v==='akun')S.v='pos';authUI()}
+function authGate(){const s=sess();if(fbOK()&&s){if(devMode()==='pantau'&&S.v!=='akun')S.v='pantau';if(S.v==='pantau'&&s.role!=='owner')S.v='pos'}else if(S.v==='pantau'||S.v==='akun')S.v='pos';authUI()}
 function authOut(){if(!confirm('Keluar dari akun? Data di perangkat ini tetap tersimpan.'))return;setSess(null);jset(CQ_,{});jset(CH_,{});OW.d=null;OW.ts=0;S.v='pos';render()}
-function setMode(m){const s=sess();s.mode=m;setSess(s);if(m==='kasir'){S.v='pos';cldAll()}else S.v='pantau';render()}
 /* ---- kirim data dari perangkat kasir ---- */
 const hsh=s=>{let a=5381;for(let i=0;i<s.length;i++)a=((a<<5)+a+s.charCodeAt(i))|0;return a+':'+s.length};
-function cloudDiff(){const s=sess();if(!fbOK()||!s||s.mode!=='kasir'||!s.shop)return;const h=jget(CH_,{}),q=jget(CQ_,{});let ch=false;
+function cloudDiff(){const s=sess();if(!fbOK()||!s||devMode()!=='kasir'||!s.shop)return;const h=jget(CH_,{}),q=jget(CQ_,{});let ch=false;
 const put=(p,v)=>{const k=hsh(JSON.stringify(v));if(h[p]!==k){h[p]=k;q[p]=v;ch=true}};
 db.sales.forEach(x=>put('sales/'+x.id,x));db.purchases.forEach(x=>put('purchases/'+x.id,x));
 db.products.forEach(p=>put('products/'+p.id,{id:p.id,name:p.name,cat:p.cat||'',price:p.price,cost:p.cost,stock:p.stock,min:p.min||0}));
 const ids=new Set(db.products.map(p=>'products/'+p.id));Object.keys(h).filter(k=>k.startsWith('products/')&&!ids.has(k)).forEach(k=>{delete h[k];q[k]=null;ch=true});
 const sh=shop();put('profile',{name:sh.name,address:sh.address,phone:sh.phone});
 if(ch){jset(CH_,h);jset(CQ_,q);cloudFlush()}}
-async function cloudFlush(){const s=sess();if(CS.busy||!fbOK()||!s||s.mode!=='kasir'||!s.shop||(typeof navigator!=='undefined'&&navigator.onLine===false))return;
+async function cloudFlush(){const s=sess();if(CS.busy||!fbOK()||!s||devMode()!=='kasir'||!s.shop||(typeof navigator!=='undefined'&&navigator.onLine===false))return;
 CS.busy=true;let sent=0;const b='shops/'+s.shop+'/';
 try{for(const p of Object.keys(jget(CQ_,{}))){const v=jget(CQ_,{})[p];if(v===undefined)continue;
 await(v===null?rdb(b+p,{method:'DELETE'}):rput(b+p,v));
@@ -298,7 +298,7 @@ if(sent){await rput(b+'meta',{ts:Date.now()});CS.ok=Date.now()}CS.err=''}catch(e
 CS.busy=false;cldStat();if(!CS.err&&Object.keys(jget(CQ_,{})).length)setTimeout(cloudFlush,0)}
 function cldAll(){jset(CH_,{});cloudDiff()}
 function cldStat(){const e=document.querySelector('#cstat');if(!e)return;const s=sess(),n=Object.keys(jget(CQ_,{})).length;
-e.textContent=!s?'':s.mode==='kasir'?(CS.err?'Gagal mengirim: '+CS.err+' · menunggu dikirim: '+n:'Terhubung · menunggu dikirim: '+n+(CS.ok?' · terakhir terkirim '+new Date(CS.ok).toLocaleTimeString('id-ID'):'')):(OW.err?'Gagal memuat: '+OW.err:OW.ts?'Terhubung · diperbarui '+new Date(OW.ts).toLocaleTimeString('id-ID'):'Belum memuat data')}
+e.textContent=!s?'':devMode()==='kasir'?(CS.err?'Gagal mengirim: '+CS.err+' · menunggu dikirim: '+n:'Terhubung · menunggu dikirim: '+n+(CS.ok?' · terakhir terkirim '+new Date(CS.ok).toLocaleTimeString('id-ID'):'')):(OW.err?'Gagal memuat: '+OW.err:OW.ts?'Terhubung · diperbarui '+new Date(OW.ts).toLocaleTimeString('id-ID'):'Belum memuat data')}
 /* ---- dashboard pemilik ---- */
 const owKey=()=>S.range+'|'+S.from+'|'+S.to;
 function owMin(){const n=new Date(),d0=new Date(n.getFullYear(),n.getMonth(),n.getDate()).getTime();
@@ -327,7 +327,7 @@ return `<h1>Pantau Penjualan</h1><p class="sub">Ringkasan penjualan dari perangk
 function vAkun(){const s=sess();if(!fbOK())return `<h1>Akun</h1><div class="card">${empty('Fitur akun belum diaktifkan. Isi file firebase-config.js terlebih dulu.')}</div>`;if(!s)return '<h1>Akun</h1>';
 if(s.role==='owner')setTimeout(accLoad,0);
 return `<h1>Akun</h1><p class="sub">Masuk sebagai <b>${esc(s.email)}</b> · ${s.role==='owner'?'Pemilik':'Kasir'}</p>
-<div class="card np"><h3>Perangkat ini</h3>${s.role==='owner'?`<div class="flex"><button class="btn ${s.mode==='kasir'?'':'o'}" onclick="setMode('kasir')">Dipakai untuk kasir</button><button class="btn ${s.mode==='pantau'?'':'o'}" onclick="setMode('pantau')">Hanya memantau</button></div>`:'<p class="mu" style="margin:0">Perangkat kasir.</p>'}<p id="cstat" class="mu"></p>${s.mode==='kasir'?'<button class="btn o s" onclick="cldAll();toast(\'Mengirim semua data…\')">Kirim ulang semua data</button> ':''}<button class="btn r s" onclick="authOut()">Keluar</button></div>${s.role==='owner'?'<div id="akl"></div>':''}`}
+<div class="card np"><h3>Perangkat ini</h3><p class="mu" style="margin:0">${s.role==='owner'?'Akun pemilik: hanya untuk memantau penjualan dan mengelola akun kasir.':'Perangkat kasir: penjualan dikirim otomatis ke pemilik.'}</p><p id="cstat" class="mu"></p>${devMode()==='kasir'?'<button class="btn o s" onclick="cldAll();toast(\'Mengirim semua data…\')">Kirim ulang semua data</button> ':''}<button class="btn r s" onclick="authOut()">Keluar</button></div>${s.role==='owner'?'<div id="akl"></div>':''}`}
 async function accLoad(){const s=sess(),e=document.querySelector('#akl');if(!e||!s)return;let a={};try{a=await rdb('shops/'+s.shop+'/accounts')||{}}catch(x){e.innerHTML='<div class="card">⚠ '+esc(String(x.message||x))+'</div>';return}
 e.innerHTML=`<div class="card np"><h3>Akun Kasir</h3><p class="mu" style="margin-top:0">Buat akun untuk karyawan. Mereka masuk dengan email dan password ini di perangkat kasir.</p>${Object.entries(a).map(([id,v])=>`<div class="row"><span>${esc(v.email)} <span class="tag ${v.role==='owner'?'ok':'low'}">${v.role==='owner'?'Pemilik':'Kasir'}</span></span>${v.role==='owner'?'':`<button class="btn r s" onclick="accDel('${esc(id)}')">Hapus</button>`}</div>`).join('')}
 <div class="fg" style="margin-top:12px"><div><label>Email kasir</label><input id="k_e" type="email"></div><div><label>Password (min. 6)</label><input id="k_p" type="password" autocomplete="new-password"></div><div><button class="btn" onclick="accAdd()">Tambah kasir</button></div></div></div>`}
@@ -335,8 +335,8 @@ async function accAdd(){const s=sess(),em=$('#k_e').value.trim(),pw=$('#k_p').va
 try{const j=await idt('signUp',{email:em,password:pw,returnSecureToken:true});const b='shops/'+s.shop+'/';
 await rput(b+'members/'+j.localId,'kasir');await rput(b+'accounts/'+j.localId,{email:em,role:'kasir'});await rput('users/'+j.localId,{shop:s.shop});toast('Akun kasir dibuat');accLoad()}catch(e){toast(String(e.message||e))}}
 async function accDel(id){if(!confirm('Cabut akses akun kasir ini?'))return;const s=sess(),b='shops/'+s.shop+'/';try{await rdb(b+'members/'+id,{method:'DELETE'});await rdb(b+'accounts/'+id,{method:'DELETE'});toast('Akses dicabut');accLoad()}catch(e){toast(String(e.message||e))}}
-setInterval(()=>{const s=sess();if(!s)return;if(s.role==='owner'&&s.mode==='pantau'&&S.v==='pantau')owLoad();else cloudFlush()},20000);
-addEventListener('online',()=>cloudFlush());document.addEventListener('visibilitychange',()=>{const s=sess();if(!document.hidden&&s&&s.mode==='pantau'&&S.v==='pantau')owLoad()});
+setInterval(()=>{const s=sess();if(!s)return;if(s.role==='owner'&&S.v==='pantau')owLoad();else cloudFlush()},20000);
+addEventListener('online',()=>cloudFlush());document.addEventListener('visibilitychange',()=>{const s=sess();if(!document.hidden&&s&&s.role==='owner'&&S.v==='pantau')owLoad()});
 addEventListener('load',()=>{try{render()}catch(e){}});setTimeout(()=>{try{cloudFlush()}catch(e){}},1500);
 /* PROFIL TOKO & LOGO */
 const LOGO='<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="#fff"/><circle cx="50" cy="50" r="46" fill="#0f4d37"/><path d="M28 46h38v14a14 14 0 0 1-14 14H42a14 14 0 0 1-14-14z" fill="#fff"/><path d="M66 50h4a7 7 0 0 1 0 14h-5" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M38 38c-4-5 4-7 0-13M48 38c-4-5 4-7 0-13M58 38c-4-5 4-7 0-13" fill="none" stroke="#9fd8b8" stroke-width="3" stroke-linecap="round"/><rect x="26" y="78" width="46" height="4" rx="2" fill="#9fd8b8"/></svg>';

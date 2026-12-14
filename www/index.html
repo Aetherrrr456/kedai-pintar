@@ -208,7 +208,7 @@ return `<h1>Laporan Keuangan</h1><p class="sub">Ringkasan penjualan, modal, dan 
 <div class="pos" style="grid-template-columns:1fr 1fr"><div class="card"><h3>Penjualan per Hari</h3>${dk.length?`<div class="bars">${dk.map(k=>`<div class="bar" title="${rp(dm[k])}"><i style="height:${dm[k]/mx*100}%"></i>${k.slice(8)}/${k.slice(5,7)}</div>`).join('')}</div>`:empty('Belum ada data')}</div>
 <div class="card"><h3>Produk Terlaris</h3>${top.length?`<table>${top.map(t=>`<tr><td>${esc(t[0])}</td><td>${t[1].q}x</td><td style="text-align:right">${rp(t[1].r)}</td></tr>`).join('')}</table>`:empty('Belum ada data')}<h3 style="margin-top:14px">Metode Pembayaran</h3>${Object.keys(pm).length?`<table>${Object.entries(pm).map(m=>`<tr><td>${m[0]}</td><td style="text-align:right">${rp(m[1])}</td></tr>`).join('')}</table>`:'<span class="mu">-</span>'}</div></div>
 <div class="card"><h3>Riwayat Transaksi</h3>${db.sales.filter(s=>inR(s.ts)).length?`<div class="tw"><table><tr><th>No</th><th>Waktu</th><th>Item</th><th>Metode</th><th>Total</th><th></th></tr>${db.sales.filter(s=>inR(s.ts)).sort((a,b)=>b.ts-a.ts).map(s=>`<tr style="${s.void?'opacity:.5;text-decoration:line-through':''}"><td>${s.no}</td><td>${fdt(s.ts)}</td><td>${s.items.map(i=>esc(i.name)+' ×'+i.qty).join(', ')}</td><td>${s.method}</td><td><b>${rp(s.total)}</b></td><td class="flex"><button class="btn o s" onclick="receipt('${s.id}')">Struk</button>${s.void?'':`<button class="btn r s" onclick="voidS('${s.id}')">Batalkan</button>`}</td></tr>`).join('')}</table></div>`:empty('Belum ada transaksi pada periode ini.')}</div>
-${shopCard()}<div class="card np"><h3>Data</h3><p class="mu" style="margin-top:0">Data tersimpan di browser perangkat ini. Backup secara berkala agar aman.</p><div class="flex"><button class="btn o" onclick="backup()">Backup data</button><button class="btn o" onclick="restore()">Pulihkan data</button><button class="btn r" onclick="wipe()">Hapus semua data</button></div></div>`}
+${shopCard()}${btCard()}<div class="card np"><h3>Data</h3><p class="mu" style="margin-top:0">Data tersimpan di browser perangkat ini. Backup secara berkala agar aman.</p><div class="flex"><button class="btn o" onclick="backup()">Backup data</button><button class="btn o" onclick="restore()">Pulihkan data</button><button class="btn r" onclick="wipe()">Hapus semua data</button></div></div>`}
 function voidS(id){const s=db.sales.find(x=>x.id==id);if(!confirm('Batalkan transaksi '+s.no+'? Stok dikembalikan.'))return;s.items.forEach(i=>{const p=P(i.id);if(p)p.stock+=i.qty});s.void=true;save();render()}
 function backup(){modal(`<h3 style="margin-top:0">Backup Data</h3><p class="mu">Salin teks di bawah dan simpan di tempat aman.</p><textarea id="bk" rows="9" readonly onfocus="this.select()">${esc(JSON.stringify(db))}</textarea><div class="flex" style="margin-top:12px"><button class="btn" onclick="$('#bk').select();try{document.execCommand('copy');toast('Tersalin')}catch(e){}">Salin</button><button class="btn o" onclick="closeM()">Tutup</button></div>`)}
 function restore(){modal(`<h3 style="margin-top:0">Pulihkan Data</h3><p class="mu">Tempel hasil backup. Data saat ini akan diganti.</p><textarea id="rs" rows="9"></textarea><div class="flex" style="margin-top:12px"><button class="btn" onclick="doRestore()">Pulihkan</button><button class="btn o" onclick="closeM()">Batal</button></div>`)}
@@ -358,16 +358,36 @@ function openLink(u){const a=document.createElement('a');a.href=u;a.rel='noopene
 function printBT(id){const s=db.sales.find(x=>x.id==id);if(!s)return;sendBT(s)}
 function rasterBytes(px,w,h){const bw=w>>3,out=[0x1D,0x76,0x30,0x00,bw&255,bw>>8,h&255,h>>8];
 for(let y=0;y<h;y++)for(let bx=0;bx<bw;bx++){let v=0;for(let b=0;b<8;b++){const i=(y*w+bx*8+b)*4,lum=.299*px[i]+.587*px[i+1]+.114*px[i+2];v=(v<<1)|((px[i+3]>=128&&lum<150)?1:0)}out.push(v)}return out}
-function logoRaster(){return new Promise((res,rej)=>{const sh=shop(),W=sh.paper==='80'?256:192;
+function loadLogo(){return new Promise((res,rej)=>{const sh=shop(),W=sh.paper==='80'?256:192;
 const src=sh.logo||('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(LOGO.replace('<svg ','<svg width="256" height="256" ')));
 const im=new Image(),t=setTimeout(()=>rej(new Error('logo timeout')),4000);
 im.onload=()=>{clearTimeout(t);try{const nw=im.naturalWidth||im.width||1,nh=im.naturalHeight||im.height||1,H=Math.min(256,Math.max(8,Math.round(W*nh/nw/8)*8)),c=document.createElement('canvas');c.width=W;c.height=H;
-const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(im,0,0,W,H);res(rasterBytes(x.getImageData(0,0,W,H).data,W,H))}catch(e){rej(e)}};
+const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(im,0,0,W,H);res({W:W,H:H,px:x.getImageData(0,0,W,H).data})}catch(e){rej(e)}};
 im.onerror=()=>{clearTimeout(t);rej(new Error('logo gagal dimuat'))};im.src=src})}
-async function sendBT(s){let lg=null;try{if(shop().plogo!=='0')lg=await logoRaster()}catch(e){lg=null}
+async function logoRaster(){const g=await loadLogo();return rasterBytes(g.px,g.W,g.H)}
+async function logoDataUrl(){const g=await loadLogo(),c=document.createElement('canvas');c.width=g.W;c.height=g.H;const x=c.getContext('2d'),im=x.createImageData(g.W,g.H);
+for(let i=0;i<g.W*g.H;i++){const lum=.299*g.px[i*4]+.587*g.px[i*4+1]+.114*g.px[i*4+2],v=(g.px[i*4+3]>=128&&lum<150)?0:255;im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v;im.data[i*4+3]=255}
+x.putImageData(im,0,0);return c.toDataURL('image/png')}
+const hasDirect=()=>!!(window.KPPrinter&&shop().btaddr);
+async function directPrint(s){const P=window.KPPrinter,L=rcptLines(s);
+try{await P.connect(shop().btaddr)}catch(e){}
+const build=lg=>{let p=P.begin();if(lg)p=p.align('center').image(lg);
+for(const l of L){p=p.align(l.a?'center':'left');if(l.big)p=p.doubleWidth();if(l.b)p=p.bold();p=p.text(l.t+'\n').clearFormatting()}
+return p.text('\n\n\n').cutPaper()};
+let lg=null;try{if(shop().plogo!=='0')lg=await logoDataUrl()}catch(e){lg=null}
+try{await build(lg).write()}catch(e){if(lg)await build(null).write();else throw e}}
+async function sendBT(s){if(hasDirect()){try{await directPrint(s);toast('Struk dicetak');return}catch(e){toast('Cetak langsung gagal, memakai RawBT')}}
+let lg=null;try{if(shop().plogo!=='0')lg=await logoRaster()}catch(e){lg=null}
 const B=rcptBytes(s,lg);let bin='';for(let i=0;i<B.length;i++)bin+=String.fromCharCode(B[i]);openLink('rawbt:base64,'+btoa(bin));toast('Membuka RawBT…')}
 function waRcpt(id){const s=db.sales.find(x=>x.id==id);if(!s)return;openLink('https://wa.me/?text='+encodeURIComponent(rcptLines(s).map(l=>l.t).join('\n')))}
 function testPrint(){sendBT({ts:Date.now(),no:'TES-0001',items:[{name:'Contoh Menu',qty:1,price:10000},{name:'Contoh Menu Dengan Nama Panjang',qty:2,price:15000}],sub:40000,disc:0,total:40000,paid:50000,change:10000,method:'Tunai'})}
+const BT={list:[],busy:false};
+function btCard(){const s=shop();if(!window.KPPrinter)return `<div class="card np"><h3>Printer Bluetooth langsung</h3><p class="mu" style="margin:0">Tersedia di APK versi printer. Di versi ini, cetak lewat RawBT.</p></div>`;
+return `<div class="card np"><h3>Printer Bluetooth langsung</h3><p class="mu" style="margin-top:0">Printer dipilih: <b>${esc(s.btname||s.btaddr||'belum ada')}</b>${s.btaddr?' ('+esc(s.btaddr)+')':''}</p><div class="flex"><button class="btn o s" onclick="btScan()">Cari printer</button>${s.btaddr?'<button class="btn r s" onclick="btClear()">Hapus pilihan</button>':''}</div><div id="btl" style="margin-top:10px"></div><p class="mu" style="font-size:13px">Nyalakan printer dan Bluetooth HP, klik Cari printer lalu pilih printer Anda. Setelah itu klik Tes cetak printer di atas. Jika tidak ketemu, izinkan Perangkat di sekitar (Nearby devices) untuk aplikasi ini di Pengaturan HP.</p></div>`}
+function btDraw(){const e=$('#btl');if(!e)return;e.innerHTML=BT.list.length?BT.list.map((d,i)=>`<div class="row"><span>${esc(d.name||'Printer')} <span class="mu">${esc(d.address||'')}</span></span><button class="btn s" onclick="btPick(${i})">Pilih</button></div>`).join(''):(BT.busy?'<span class="mu">Mencari…</span>':'<span class="mu">Belum ada printer ditemukan.</span>')}
+async function btScan(){BT.list=[];BT.busy=true;btDraw();try{await window.KPPrinter.scan(d=>{BT.list=Array.isArray(d)?d:[];btDraw()});setTimeout(()=>{BT.busy=false;btDraw()},8000)}catch(e){BT.busy=false;toast('Gagal mencari: '+String(e.message||e));btDraw()}}
+function btPick(i){const d=BT.list[i];if(!d)return;db.shop=Object.assign(shop(),{btaddr:d.address,btname:d.name||''});save();toast('Printer dipilih');render()}
+function btClear(){db.shop=Object.assign(shop(),{btaddr:'',btname:''});save();render()}
 /* PROFIL TOKO & LOGO */
 const LOGO='<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="#fff"/><circle cx="50" cy="50" r="46" fill="#0f4d37"/><path d="M28 46h38v14a14 14 0 0 1-14 14H42a14 14 0 0 1-14-14z" fill="#fff"/><path d="M66 50h4a7 7 0 0 1 0 14h-5" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M38 38c-4-5 4-7 0-13M48 38c-4-5 4-7 0-13M58 38c-4-5 4-7 0-13" fill="none" stroke="#9fd8b8" stroke-width="3" stroke-linecap="round"/><rect x="26" y="78" width="46" height="4" rx="2" fill="#9fd8b8"/></svg>';
 const shop=()=>Object.assign({name:'Nama Kedai',address:'',phone:'',logo:'',paper:'58',plogo:'1'},db.shop);
@@ -383,4 +403,4 @@ window.IP=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();win
 addEventListener('appinstalled',()=>{window.IP=null;navR();toast('Aplikasi terpasang')});
 try{if('serviceWorker' in navigator&&location.protocol.startsWith('http')&&!window.Capacitor)navigator.serviceWorker.register('./sw.js')}catch(e){}
 render();
-</script><script src="firebase-config.js"></script><script src="lisensi.js"></script></body></html>
+</script><script src="printer.js"></script><script src="firebase-config.js"></script><script src="lisensi.js"></script></body></html>

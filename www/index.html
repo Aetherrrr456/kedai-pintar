@@ -379,7 +379,7 @@ try{await build(lg).write()}catch(e){if(lg)await build(null).write();else throw 
 function isIOSDevice(){return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}
 async function sendBT(s){
 if(isIOSDevice()){
- const receiptText=rcptLines(s).map(l=>l.t).join('\\n');
+ const receiptText=rcptLines(s).map(l=>l.t).join('\n');
  if(!navigator.share){toast('Fitur berbagi tidak tersedia. Buka Kedai Pintar melalui Safari di iPad.');return}
  try{await navigator.share({title:'Struk '+s.no,text:receiptText});toast('Pilih Thermer pada menu berbagi untuk mencetak struk.')}
  catch(e){if(e&&e.name!=='AbortError')toast('Gagal membagikan struk: '+String(e.message||e))}

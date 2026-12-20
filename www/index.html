@@ -376,69 +376,9 @@ for(const l of L){p=p.align(l.a?'center':'left');if(l.big)p=p.doubleWidth();if(l
 return p.text('\n\n\n').cutPaper()};
 let lg=null;try{if(shop().plogo!=='0')lg=await logoDataUrl()}catch(e){lg=null}
 try{await build(lg).write()}catch(e){if(lg)await build(null).write();else throw e}}
-function isIOSDevice() {
-  return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' &&
-      navigator.maxTouchPoints > 1);
-}
-
-async function sendBT(s) {
-  if (isIOSDevice()) {
-    const receiptText = rcptLines(s)
-      .map(l => l.t)
-      .join('\n');
-
-    if (!navigator.share) {
-      toast('Fitur berbagi tidak tersedia. Buka melalui Safari.');
-      return;
-    }
-
-    try {
-      await navigator.share({
-        title: 'Struk ' + s.no,
-        text: receiptText
-      });
-
-      toast('Pilih Thermer untuk mencetak struk.');
-    } catch (e) {
-      if (e && e.name !== 'AbortError') {
-        toast('Gagal membagikan struk.');
-      }
-    }
-
-    return;
-  }
-
-  if (hasDirect()) {
-    try {
-      await directPrint(s);
-      toast('Struk dicetak');
-      return;
-    } catch (e) {
-      toast('Cetak langsung gagal, memakai RawBT');
-    }
-  }
-
-  let lg = null;
-
-  try {
-    if (shop().plogo !== '0') {
-      lg = await logoRaster();
-    }
-  } catch (e) {
-    lg = null;
-  }
-
-  const B = rcptBytes(s, lg);
-  let bin = '';
-
-  for (let i = 0; i < B.length; i++) {
-    bin += String.fromCharCode(B[i]);
-  }
-
-  openLink('rawbt:base64,' + btoa(bin));
-  toast('Membuka RawBT…');
-}
+async function sendBT(s){if(hasDirect()){try{await directPrint(s);toast('Struk dicetak');return}catch(e){toast('Cetak langsung gagal, memakai RawBT')}}
+let lg=null;try{if(shop().plogo!=='0')lg=await logoRaster()}catch(e){lg=null}
+const B=rcptBytes(s,lg);let bin='';for(let i=0;i<B.length;i++)bin+=String.fromCharCode(B[i]);openLink('rawbt:base64,'+btoa(bin));toast('Membuka RawBT…')}
 function waRcpt(id){const s=db.sales.find(x=>x.id==id);if(!s)return;openLink('https://wa.me/?text='+encodeURIComponent(rcptLines(s).map(l=>l.t).join('\n')))}
 function testPrint(){sendBT({ts:Date.now(),no:'TES-0001',items:[{name:'Contoh Menu',qty:1,price:10000},{name:'Contoh Menu Dengan Nama Panjang',qty:2,price:15000}],sub:40000,disc:0,total:40000,paid:50000,change:10000,method:'Tunai'})}
 const BT={list:[],busy:false};
